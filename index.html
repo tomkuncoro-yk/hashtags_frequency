@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hashtag Frequency Counter</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --accent: #22c55e;
+        --accent-2: #38bdf8;
+        --border: #1f2937;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.45;
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 32px auto;
+        padding: 0 16px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 16px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px;
+      }
+      .row { display: grid; gap: 16px; }
+      @media (min-width: 900px) { .row { grid-template-columns: 1fr 1fr; } }
+      label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+      textarea, select, input[type="text"] {
+        width: 100%;
+        background: #0b1220;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 14px;
+        resize: vertical;
+      }
+      textarea { min-height: 220px; }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 16px;
+        align-items: center;
+        margin: 10px 0 4px;
+      }
+      .controls .group { display: flex; gap: 8px; align-items: center; }
+      .btn {
+        background: var(--accent);
+        color: #062e0e;
+        border: none;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn.secondary { background: var(--accent-2); color: #062333; }
+      .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+      .stats { color: var(--muted); font-size: 13px; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+      th { color: var(--muted); font-weight: 600; }
+      .small { font-size: 12px; color: var(--muted); }
+      .grid-2 { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+      .hint { margin-top: 6px; color: var(--muted); font-size: 12px; }
+      .footer { margin-top: 24px; color: var(--muted); font-size: 12px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Hashtag Frequency Counter</h1>
+      <div class="row">
+        <div class="card">
+          <label for="input">Input hashtags (comma or newline separated)</label>
+          <textarea id="input" placeholder="#fyp, cat, dog, cat"></textarea>
+          <div class="controls">
+            <div class="group">
+              <input type="checkbox" id="toLower" checked />
+              <label for="toLower">Lowercase</label>
+            </div>
+            <div class="group">
+              <label for="sortBy">Sort</label>
+              <select id="sortBy">
+                <option value="freq">By frequency (desc)</option>
+                <option value="alpha">Alphabetical (A→Z)</option>
+              </select>
+            </div>
+            <button class="btn" id="computeBtn">Compute Frequency</button>
+            <button class="btn ghost" id="sampleBtn" title="Fill with the example provided">Try Sample</button>
+          </div>
+          <div class="hint">Leading # is removed automatically. Empty tokens are ignored. Newlines are treated like commas.</div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap: 12px; margin-bottom: 8px;">
+            <div class="stats" id="stats">—</div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn secondary" id="copyBtn">Copy Output</button>
+              <button class="btn ghost" id="downloadBtn">Download CSV</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Results (table)</label>
+              <div style="max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 8px;">
+                <table id="resultsTable">
+                  <thead>
+                    <tr><th>Hashtag</th><th>Count</th></tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <label>Results (text)</label>
+              <textarea id="output" class="mono" placeholder="hashtag: count" readonly></textarea>
+              <div class="hint">Format: one per line as “hashtag, count”</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">All processing happens locally in your browser.</div>
+    </div>
+
+    <script>
+      const $ = (sel) => document.querySelector(sel);
+      const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+      const inputEl = $('#input');
+      const toLowerEl = $('#toLower');
+      const sortByEl = $('#sortBy');
+      const computeBtn = $('#computeBtn');
+      const sampleBtn = $('#sampleBtn');
+      const copyBtn = $('#copyBtn');
+      const downloadBtn = $('#downloadBtn');
+      const outputEl = $('#output');
+      const statsEl = $('#stats');
+      const resultsTableBody = $('#resultsTable tbody');
+
+      function parseHashtags(text, { toLower = true } = {}) {
+        if (!text) return [];
+        // Treat newlines as commas, then split on comma
+        const raw = text.replace(/\r?\n/g, ',');
+        return raw
+          .split(',')
+          .map(s => s.trim())
+          .map(s => {
+            // Remove any leading '#'
+            if (s.startsWith('#')) s = s.replace(/^#+/, '');
+            if (toLower) s = s.toLowerCase();
+            return s;
+          })
+          .filter(s => s.length > 0);
+      }
+
+      function countFrequencies(items) {
+        const map = new Map();
+        for (const it of items) {
+          map.set(it, (map.get(it) || 0) + 1);
+        }
+        return map;
+      }
+
+      function formatTextOutput(pairs) {
+        return pairs.map(([k, v]) => `${k}, ${v}`).join('\n');
+      }
+
+      function toCSV(pairs) {
+        const header = 'hashtag,count';
+        const rows = pairs.map(([k, v]) => `${csvEscape(k)},${v}`);
+        return [header, ...rows].join('\n');
+      }
+
+      function csvEscape(val) {
+        if (/[",\n]/.test(val)) {
+          return '"' + val.replace(/"/g, '""') + '"';
+        }
+        return val;
+      }
+
+      function renderTable(pairs) {
+        resultsTableBody.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        for (const [k, v] of pairs) {
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td');
+          const td2 = document.createElement('td');
+          td1.textContent = k;
+          td2.textContent = String(v);
+          tr.appendChild(td1);
+          tr.appendChild(td2);
+          frag.appendChild(tr);
+        }
+        resultsTableBody.appendChild(frag);
+      }
+
+      function compute() {
+        const opts = { toLower: toLowerEl.checked };
+        const items = parseHashtags(inputEl.value, opts);
+        const total = items.length;
+        const freq = countFrequencies(items);
+        let pairs = Array.from(freq.entries());
+
+        const sortBy = sortByEl.value;
+        if (sortBy === 'freq') {
+          pairs.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        } else {
+          pairs.sort((a, b) => a[0].localeCompare(b[0]));
+        }
+
+        statsEl.textContent = `${pairs.length} unique • ${total} total`;
+        renderTable(pairs);
+        outputEl.value = formatTextOutput(pairs);
+
+        // Store last for download
+        compute.lastPairs = pairs;
+      }
+
+      compute.lastPairs = [];
+
+      computeBtn.addEventListener('click', compute);
+      sortByEl.addEventListener('change', compute);
+      toLowerEl.addEventListener('change', compute);
+
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(outputEl.value);
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => (copyBtn.textContent = 'Copy Output'), 1000);
+        } catch (e) {
+          // Fallback
+          outputEl.select();
+          document.execCommand('copy');
+        }
+      });
+
+      downloadBtn.addEventListener('click', () => {
+        const csv = toCSV(compute.lastPairs || []);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'hashtags_frequency.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      sampleBtn.addEventListener('click', () => {
+        inputEl.value = `hashtags,,,,fyp,paris,2025,2025season,2025seasoncomestoanend,2024seasoncomestoanend,fyp,hamster,funny,petsoftiktok,love,catvideos,catsoftiktok,dryerlint,fyp,viral,houstonnailtech,htxnailtech,fyp,foryou,comedy,roadman,savagebaby,parentinggonewrong,funniestbabyever,funnybaby,babytiktok,funnyvideostiktok,speedingticket,autumnhacks,funlife,fastdriver,,hair,keratin,smoke,,battlesnake,battlekart,battlekartsheffield,fallontonight,tonightshow,malalayousafzai,jimmyfallon,fypシ,fypシ゚viral,quotes,quotesoftheday,medicine,surgery,medstudent,medschool,fyp,doctor,chiropractor,ai,chiropractic,funn,,naildiy,nailinspo,craft,nailart,fyp,mandelaeffect,cranberry,cranberries,fallvibes,fallseason,spider,,lustfulmen,ishowspeed,ishowspeedclipz,fyp,viral,mellstroygame,farmhouse,haunted,appalachia,selfawareness,life,fyp,relatable,funnyvideo,parrotreaction,viralusa,fypusa,americanhumor,,ufc321,ufc,tomaspinall,cirylgane,ufcvideo,,fyp,joker,nataliereynolds,halloween,costume,harleyquinn,blowup?,viral,farahdeeq,bundesliga,fussball,louvre,louvremuseum,jewlery,paris,belfast,mcflyvsbusted,ssearenabelfast,foryoupagе,mcfly,motherhood,teenager,waitrose,autism,uk,,,flightattendant,battlefield6,gaming,bf6,bf,clips,fyp,,nevertakeasingledayforgranted,emeliekiser,hardtopics,blessed,hangrycluck,cluckaroundtofindout,fypage,funny,foryoupage,ballet,balletcore,nutcracker,pointeshoes,ballerina,physioschool,ptstudent,spt,,,bestfriend,fyp,relatable,relatable,evri,delivery,postoffice,shoppinghaul,news,,fyp,hacks,relatable,officelife,worklife,fyp,,kimkardashian,bbl,britainsgottalent,blackpool,uk,,fypシ,amputee,viral,opa,dubai,breakingdishes,rhianna,foryoupage,n3on,houston,fyp,шбкклатч,баскетбол,basketball,рек,fyp,fyp,foryoupage,alfiebaby,dadsoftiktok,mumsoftiktok,footballtiktok,funnytiktok,divaonfire,makeitvirаl,firefighter,foryoupage,viraltiktok,,britishhumour,christmas,xmasjoke,xmas2025,jokes,cheater,husband,cheaterbuster,fyp,tenerife,soltenerifehotel,playdelingles,canaryislands,tenerife🇮🇨,,birthday,fiancé,relationships,couplescostume,halloween,matilda,trunchbull,youcandoitbruce,,Lionesses,englandvsbrazil,chloekelly,ellatoone,fyp,satisfying,oddlysatisfying,visualasmr,jellybed,tiktokexperiment,CapCut,,,honda,ghosted,revlon,lipoil,HollywoodArts,funn,fyp,meam,trippyfootball,sundayleaguefootball,smartairgptaibot,fyp,zipworldwales,karting,adrenaline,takeover,fyp,trend,hairfallingout,handdryer,bacteria,viral,germs,dirty,hairchallenge,manchesterunited,manunited,hairgrowth,rubenamorim,бредократия,абсурдныйкотопёс,юмор,ии,,viral,trending,tiktok教室,foryoupagе,foryou,,fyp,spain,creatorsearchinsights,nepaltiktok🇳🇵,foryoupage,viral,trendingsong,games,book,booktok,acotar,markingmachine,handheldlasermarkingmachine,handheldelectricmarkingmachine,,fyp,students,school,interview,fypシ,fypシ゚viral,quotes,quoteoftheday,quotesforyou,ucl,cute,puppy,schnauzer,minischnauzersoftiktok,mirror,,,itvnews,,,train,railway,fyp,fyp,viral,law,lawyer,lawstudent,fyp,foryourpage,viral,tiktok,trending,blowup?,fridaynightdinner,videoblowup,foryoupage,,edmatthews,edmatthewstokky,,fyp,sidemen,besties,cat,catsoftiktok,ghost,journal,letthem,healingera,journalling,,,,`;
+        compute();
+      });
+
+      // Optional: compute on load if there is content
+      window.addEventListener('load', () => {
+        if (inputEl.value.trim().length > 0) compute();
+      });
+    </script>
+  </body>
+</html>
